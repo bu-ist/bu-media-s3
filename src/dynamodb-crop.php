@@ -180,8 +180,8 @@ function maybe_refresh_dynamodb_sizes() {
 	}
 
 	// Keep the write to page views of the site's own admin screens. is_blog_admin() is false in admin-ajax.php,
-	// admin-post.php, Network Admin and User Admin. async-upload.php sets DOING_AJAX. A Customizer theme preview
-	// registers the previewed theme's sizes, not the active theme's.
+	// admin-post.php, Network Admin and User Admin. async-upload.php sets DOING_AJAX only for media modal uploads.
+	// A Customizer theme preview registers the previewed theme's sizes, not the active theme's.
 	if ( ! is_blog_admin() || wp_doing_ajax() || is_customize_preview() || ! current_user_can( 'edit_posts' ) ) {
 		return;
 	}
