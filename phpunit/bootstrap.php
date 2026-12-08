@@ -71,20 +71,21 @@ namespace {
 
 	function bms3_reset() {
 		$GLOBALS['bms3'] = array(
-			'site_url'    => 'http://example.test/site',
-			'sizes'       => array(
-				'thumbnail'               => array( 'width' => 150, 'height' => 150, 'crop' => true ),
-				'responsive_profile'      => array( 'width' => 300, 'height' => 400, 'crop' => array( 'center', 'top' ) ),
+			'site_url'     => 'http://example.test/site',
+			'sizes'        => array(
+				'thumbnail'                => array( 'width' => 150, 'height' => 150, 'crop' => true ),
+				'responsive_profile'       => array( 'width' => 300, 'height' => 400, 'crop' => array( 'center', 'top' ) ),
 				'responsive_profile_large' => array( 'width' => 600, 'height' => 800, 'crop' => array( 'center', 'top' ) ),
 			),
-			'options'     => array(),
-			'blog_admin'  => true,
-			'ajax'        => false,
-			'can'         => true,
-			'filters'     => array(),
-			'dynamodb'    => 'ok',
-			'client_args' => array(),
-			'put_calls'   => array(),
+			'options'      => array(),
+			'autoload'     => array(),
+			'blog_admin'   => true,
+			'ajax'         => false,
+			'can'          => true,
+			'filters'      => array(),
+			'dynamodb'     => 'ok',
+			'client_args'  => array(),
+			'put_calls'    => array(),
 			'option_reads' => 0,
 		);
 	}

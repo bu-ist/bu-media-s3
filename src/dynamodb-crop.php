@@ -12,7 +12,9 @@ use Aws\DynamoDb\Exception\DynamoDbException;
 use Aws\Exception\AwsException;
 
 /**
- * Option with the hash of the sizes record last written for the site.
+ * Option holding the hash of the sizes record last written for the site.
+ *
+ * @since 1.3.0
  */
 const SIZES_HASH_OPTION = 'bu_media_s3_sizes_hash';
 
@@ -48,6 +50,8 @@ function new_dynamodb_client( $args = array() ) {
  *
  * The Object Lambda builds the same key from an image URL.
  *
+ * @since 1.3.0
+ *
  * @return string
  */
 function get_sizes_record_key() {
@@ -55,7 +59,9 @@ function get_sizes_record_key() {
 }
 
 /**
- * Get the registered image sizes of the current request as JSON.
+ * Get the image sizes registered in the current request as JSON.
+ *
+ * @since 1.3.0
  *
  * @return string
  */
@@ -65,6 +71,10 @@ function get_sizes_record_json() {
 
 /**
  * Hash the table, key and sizes of the current site's record.
+ *
+ * Including the table means a change to ACCESS_RULES_TABLE writes the record to the new table.
+ *
+ * @since 1.3.0
  *
  * @return string
  */
@@ -117,6 +127,8 @@ function update_dynamodb_sizes( $client_args = array() ) {
  *
  * The hash is saved only when the write succeeds, so a failed write is tried again next time.
  *
+ * @since 1.3.0
+ *
  * @param array $client_args Options passed to new_dynamodb_client().
  * @return bool Whether the record was written.
  */
@@ -127,6 +139,7 @@ function refresh_dynamodb_sizes( $client_args = array() ) {
 
 	$hash = get_sizes_record_hash();
 
+	// update_dynamodb_sizes() returns AWS errors. Anything else, such as a bad client option, is thrown.
 	try {
 		$result = update_dynamodb_sizes( $client_args );
 	} catch ( \Throwable $e ) {
@@ -146,15 +159,21 @@ function refresh_dynamodb_sizes( $client_args = array() ) {
 /**
  * On admin_init, write the site's sizes record if its hash has changed.
  *
- * A new site, a theme switch, a size change and a URL change all change the hash. Runs only on the site's
- * own admin screens, where its theme is loaded (is_blog_admin() is false in admin-ajax.php, admin-post.php,
- * Network Admin and User Admin), and only for users who can edit posts. Short timeouts and no retries keep
- * an unreachable DynamoDB from holding up the screen for more than about 3 seconds.
+ * A new site, a theme switch, a size change and a URL change all change the hash. Short timeouts and no
+ * retries keep an unreachable DynamoDB from holding up the screen for more than about 3 seconds.
+ *
+ * @since 1.3.0
  *
  * @return void
  */
 function maybe_refresh_dynamodb_sizes() {
-	if ( ! defined( 'ACCESS_RULES_TABLE' ) || ! is_blog_admin() || wp_doing_ajax() || ! current_user_can( 'edit_posts' ) ) {
+	if ( ! defined( 'ACCESS_RULES_TABLE' ) ) {
+		return;
+	}
+
+	// Only the site's own admin screens load its theme. is_blog_admin() is false in admin-ajax.php,
+	// admin-post.php, Network Admin and User Admin; wp_doing_ajax() is a second guard against Ajax.
+	if ( ! is_blog_admin() || wp_doing_ajax() || ! current_user_can( 'edit_posts' ) ) {
 		return;
 	}
 

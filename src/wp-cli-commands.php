@@ -48,6 +48,8 @@ function update_dynamodb_sizes_cmd( $args, $assoc_args ) {
 /**
  * Print whether the site's record is absent, unchanged or different, and which crops a write would change.
  *
+ * @since 1.3.0
+ *
  * @return void
  */
 function report_dynamodb_sizes_change() {
@@ -68,6 +70,7 @@ function report_dynamodb_sizes_change() {
 	$stored = isset( $item['Item']['sizes']['S'] ) ? json_decode( $item['Item']['sizes']['S'], true ) : null;
 	$sizes  = wp_get_registered_image_subsizes();
 
+	// Round-trip the sizes through JSON so they compare like the stored record, which was decoded the same way.
 	if ( null === $stored ) {
 		$status = 'absent';
 	} elseif ( json_decode( wp_json_encode( $sizes ), true ) === $stored ) {
@@ -87,6 +90,8 @@ function report_dynamodb_sizes_change() {
 
 /**
  * List the width x height sizes whose Object Lambda crop position differs between two sets of sizes.
+ *
+ * @since 1.3.0
  *
  * @param array $before Sizes in the stored record, empty if there is none.
  * @param array $after  Sizes the site registers now.
@@ -120,6 +125,8 @@ function get_lambda_crop_changes( $before, $after ) {
  * Like lookupCustomCrop.js and getOrCreateObject.js in bu-protected-s3-object-lambda, the first size with
  * a given width and height wins, and only 'top', 'bottom', 'left' and 'right' in an array crop count.
  * Anything else is a center crop.
+ *
+ * @since 1.3.0
  *
  * @param array $sizes Sizes keyed by name, each with 'width', 'height' and 'crop'.
  * @return array[] Keyed by 'WxH', each with 'position' and 'names'.
