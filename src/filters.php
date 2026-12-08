@@ -163,7 +163,7 @@ add_filter( 'big_image_size_threshold', '__return_false' );
 // An empty path disables it, leaving the wp_delete_site hook below as the only media deletion.
 add_filter( 'wpmu_delete_blog_upload_dir', '__return_empty_string' );
 
-// Write the site's sizes record from its own admin screens, where its theme is loaded.
+// Write the site's sizes record from its own admin screens.
 add_action( 'admin_init', __NAMESPACE__ . '\maybe_refresh_dynamodb_sizes' );
 
 // Add a hook to delete AWS resources when a site is deleted.

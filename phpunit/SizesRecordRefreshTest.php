@@ -81,17 +81,25 @@ class SizesRecordRefreshTest extends TestCase {
 		$this->assertSame( 'SIZES#example.test/moved', $this->put_calls()[1]['Item']['PK']['S'] );
 	}
 
-	public function test_failed_write_is_logged_not_stored_and_retried_next_visit() {
+	public function test_failed_write_is_logged_and_not_stored() {
 		$GLOBALS['bms3']['dynamodb'] = 'dynamodb-error';
 
 		maybe_refresh_dynamodb_sizes();
 
 		$this->assertNull( $this->stored_hash() );
 		$this->assertStringContainsString( 'bu-media-s3: could not write SIZES#example.test/site: Connection timed out', file_get_contents( $this->log_file ) );
+	}
 
-		$GLOBALS['bms3']['dynamodb'] = 'ok';
+	public function test_failed_write_waits_for_the_retry_transient_then_writes() {
+		$GLOBALS['bms3']['dynamodb'] = 'dynamodb-error';
 		maybe_refresh_dynamodb_sizes();
+		$GLOBALS['bms3']['dynamodb'] = 'ok';
 
+		maybe_refresh_dynamodb_sizes();
+		$this->assertCount( 1, $this->put_calls() );
+
+		$GLOBALS['bms3']['transients'] = array();
+		maybe_refresh_dynamodb_sizes();
 		$this->assertCount( 2, $this->put_calls() );
 		$this->assertSame( get_sizes_record_hash(), $this->stored_hash() );
 	}
@@ -124,6 +132,13 @@ class SizesRecordRefreshTest extends TestCase {
 
 	public function test_skips_ajax_requests() {
 		$GLOBALS['bms3']['ajax'] = true;
+		maybe_refresh_dynamodb_sizes();
+
+		$this->assertCount( 0, $this->put_calls() );
+	}
+
+	public function test_skips_customizer_previews() {
+		$GLOBALS['bms3']['customize'] = true;
 		maybe_refresh_dynamodb_sizes();
 
 		$this->assertCount( 0, $this->put_calls() );

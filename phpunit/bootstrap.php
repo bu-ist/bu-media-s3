@@ -68,23 +68,27 @@ namespace {
 	define( 'ACCESS_RULES_TABLE', 'test-AccessControl' );
 	define( 'S3_UPLOADS_KEY', 'test-key' );
 	define( 'S3_UPLOADS_SECRET', 'test-secret' );
+	define( 'MINUTE_IN_SECONDS', 60 );
 
 	function bms3_reset() {
 		$GLOBALS['bms3'] = array(
-			'site_url'    => 'http://example.test/site',
-			'sizes'       => array(
-				'thumbnail'               => array( 'width' => 150, 'height' => 150, 'crop' => true ),
-				'responsive_profile'      => array( 'width' => 300, 'height' => 400, 'crop' => array( 'center', 'top' ) ),
+			'site_url'     => 'http://example.test/site',
+			'sizes'        => array(
+				'thumbnail'                => array( 'width' => 150, 'height' => 150, 'crop' => true ),
+				'responsive_profile'       => array( 'width' => 300, 'height' => 400, 'crop' => array( 'center', 'top' ) ),
 				'responsive_profile_large' => array( 'width' => 600, 'height' => 800, 'crop' => array( 'center', 'top' ) ),
 			),
-			'options'     => array(),
-			'blog_admin'  => true,
-			'ajax'        => false,
-			'can'         => true,
-			'filters'     => array(),
-			'dynamodb'    => 'ok',
-			'client_args' => array(),
-			'put_calls'   => array(),
+			'options'      => array(),
+			'autoload'     => array(),
+			'transients'   => array(),
+			'blog_admin'   => true,
+			'ajax'         => false,
+			'customize'    => false,
+			'can'          => true,
+			'filters'      => array(),
+			'dynamodb'     => 'ok',
+			'client_args'  => array(),
+			'put_calls'    => array(),
 			'option_reads' => 0,
 		);
 	}
@@ -114,6 +118,16 @@ namespace {
 	function wp_doing_ajax() {
 		return $GLOBALS['bms3']['ajax'];
 	}
+	function is_customize_preview() {
+		return $GLOBALS['bms3']['customize'];
+	}
+	function get_transient( $name ) {
+		return isset( $GLOBALS['bms3']['transients'][ $name ] ) ? $GLOBALS['bms3']['transients'][ $name ] : false;
+	}
+	function set_transient( $name, $value, $expiration = 0 ) {
+		$GLOBALS['bms3']['transients'][ $name ] = $value;
+		return true;
+	}
 	function current_user_can( $capability ) {
 		return 'edit_posts' === $capability && $GLOBALS['bms3']['can'];
 	}
@@ -121,10 +135,5 @@ namespace {
 		return array_key_exists( $hook, $GLOBALS['bms3']['filters'] ) ? $GLOBALS['bms3']['filters'][ $hook ] : $value;
 	}
 
-	class WP_CLI {
-		public static function add_command( $name, $callable ) {}
-	}
-
 	require dirname( __DIR__ ) . '/src/dynamodb-crop.php';
-	require dirname( __DIR__ ) . '/src/wp-cli-commands.php';
 }
