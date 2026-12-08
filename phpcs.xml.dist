@@ -39,4 +39,20 @@
 	<rule ref="Squiz.Commenting.FunctionCommentThrowTag.Missing">
 		<exclude-pattern>phpunit/*</exclude-pattern>
 	</rule>
+	<!-- Unit tests use PHPUnit file names, one-line fixtures, and ini_set() and file_get_contents() to read the error log. -->
+	<rule ref="WordPress.Files.FileName">
+		<exclude-pattern>phpunit/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound">
+		<exclude-pattern>phpunit/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.PHP.IniSet.Risky">
+		<exclude-pattern>phpunit/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_ini_restore">
+		<exclude-pattern>phpunit/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.WP.AlternativeFunctions">
+		<exclude-pattern>phpunit/*</exclude-pattern>
+	</rule>
 </ruleset>

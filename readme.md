@@ -10,12 +10,20 @@ BU Media S3 is a WordPress plugin designed to work with the [Human Made S3 Uploa
 
 - **Suppress Big Image Threshold Resizing**: WordPress 5.3 introduced a feature that automatically resizes images to "web-ready" dimensions. This plugin suppresses this feature, allowing you to upload images at their full size.
 
-- **DynamoDB Crop Data**: This plugin provides a way to write crop data to DynamoDB. The BU Protected S3 Object Lambda stack can read this crop data and apply it when the image is requested. The site-manager plugin automatically writes crop data to DynamoDB when sites are moved or cloned. Site creation might be a todo.
+- **DynamoDB Crop Data**: The BU Protected S3 Object Lambda reads each site's `SIZES#<host>/<path>` record from DynamoDB and crops each width x height at that size's crop position. Without a record it center-crops. On `admin_init` on a site's own admin screens, the plugin hashes the table name, the record key and the registered image sizes, and writes the record when the hash differs from the `bu_media_s3_sizes_hash` option. It stores the hash only after a successful write, so a failed write is logged and retried on the next admin screen. New sites, theme switches, theme or plugin updates that change sizes, and URL changes all change the hash. The check runs only for users who can `edit_posts`, and never in admin-ajax.php, admin-post.php, Network Admin or User Admin. The write has a 2-second connect timeout, a 3-second request timeout and no SDK retries. Returning false from the `bu_media_s3_refresh_sizes_record` filter turns it off. The site-manager plugin also writes the record when it moves or clones a site.
 
 - **Handle Site File Deletion**: When a site is deleted, this plugin handles the deletion of files from S3 and the corresponding crop data in DynamoDB. It deletes both the original and derivative images from S3.
 
 - **WP-CLI Commands**: DynamoDB crop data can be updated via WP-CLI commands.
 
-  - `wp s3media update-dynamodb-sizes`: This command updates the DynamoDB table with the custom crop factors for your site's images. It takes the output of the `get_custom_image_sizes` function, writes it to a JSON string, and updates the DynamoDB table entry for your site.
+  - `wp s3media update-dynamodb-sizes`: Writes the site's registered image sizes to its DynamoDB record. With `--dry-run` it reads the current record instead, reports whether it is absent, unchanged or different, and lists each width x height whose Object Lambda crop position would change. The command loads only the theme of the site given with `--url`, so a network-wide report runs it once per site:
+
+    ```
+    wp site list --field=url | xargs -I{} wp --url={} s3media update-dynamodb-sizes --dry-run
+    ```
 
   - `wp s3media get-custom-image-sizes`: Reports the custom image sizes for your site.
+
+## Tests
+
+Run `composer install`, then `composer test`. The PHPUnit tests in `phpunit/` use the WordPress and AWS SDK stand-ins in `phpunit/bootstrap.php`.
