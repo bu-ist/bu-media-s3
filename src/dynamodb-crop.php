@@ -19,6 +19,13 @@ use Aws\Exception\AwsException;
 const SIZES_HASH_OPTION = 'bu_media_s3_sizes_hash';
 
 /**
+ * Transient set for 10 minutes after a failed write, so a failing site does not retry on every admin screen.
+ *
+ * @since 1.3.0
+ */
+const SIZES_RETRY_TRANSIENT = 'bu_media_s3_sizes_retry';
+
+/**
  * Get the DynamoDB client.
  *
  * Relies on credentials being defined elsewhere.
@@ -125,7 +132,7 @@ function update_dynamodb_sizes( $client_args = array() ) {
 /**
  * Write the current site's sizes record, then save its hash.
  *
- * The hash is saved only when the write succeeds, so a failed write is tried again next time.
+ * The hash is saved only when the write succeeds, so a failed write is tried again.
  *
  * @since 1.3.0
  *
@@ -160,7 +167,8 @@ function refresh_dynamodb_sizes( $client_args = array() ) {
  * On admin_init, write the site's sizes record if its hash has changed.
  *
  * A new site, a theme switch, a size change and a URL change all change the hash. Short timeouts and no
- * retries keep an unreachable DynamoDB from holding up the screen for more than about 3 seconds.
+ * retries keep an unreachable DynamoDB from holding up the screen for more than about 3 seconds, and a
+ * failed write waits 10 minutes before the next try.
  *
  * @since 1.3.0
  *
@@ -171,9 +179,10 @@ function maybe_refresh_dynamodb_sizes() {
 		return;
 	}
 
-	// Only the site's own admin screens load its theme. is_blog_admin() is false in admin-ajax.php,
-	// admin-post.php, Network Admin and User Admin; wp_doing_ajax() is a second guard against Ajax.
-	if ( ! is_blog_admin() || wp_doing_ajax() || ! current_user_can( 'edit_posts' ) ) {
+	// Keep the write to page views of the site's own admin screens. is_blog_admin() is false in admin-ajax.php,
+	// admin-post.php, Network Admin and User Admin. async-upload.php sets DOING_AJAX. A Customizer theme preview
+	// registers the previewed theme's sizes, not the active theme's.
+	if ( ! is_blog_admin() || wp_doing_ajax() || is_customize_preview() || ! current_user_can( 'edit_posts' ) ) {
 		return;
 	}
 
@@ -186,11 +195,11 @@ function maybe_refresh_dynamodb_sizes() {
 		return;
 	}
 
-	if ( get_option( SIZES_HASH_OPTION ) === get_sizes_record_hash() ) {
+	if ( get_option( SIZES_HASH_OPTION ) === get_sizes_record_hash() || get_transient( SIZES_RETRY_TRANSIENT ) ) {
 		return;
 	}
 
-	refresh_dynamodb_sizes(
+	$written = refresh_dynamodb_sizes(
 		array(
 			'retries' => 0,
 			'http'    => array(
@@ -199,6 +208,10 @@ function maybe_refresh_dynamodb_sizes() {
 			),
 		)
 	);
+
+	if ( ! $written ) {
+		set_transient( SIZES_RETRY_TRANSIENT, 1, 10 * MINUTE_IN_SECONDS );
+	}
 }
 
 /**
