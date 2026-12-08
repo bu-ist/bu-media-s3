@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<phpunit
+	bootstrap="phpunit/bootstrap.php"
+	colors="true"
+	beStrictAboutOutputDuringTests="true"
+>
+	<testsuites>
+		<testsuite name="unit">
+			<directory suffix="Test.php">phpunit</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

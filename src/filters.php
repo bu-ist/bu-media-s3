@@ -6,7 +6,8 @@
  * It changes the upload directory paths to use Amazon S3 instead of the local filesystem, and suppresses the generation
  * of additional image sizes during the upload process. Instead, it pre-generates metadata for these sizes without
  * creating the actual resized images. It also disables the big image size threshold to prevent WordPress from doing any resizing
- * on original media. When a site is deleted, it hooks into the 'wp_delete_site' action to delete the corresponding
+ * on original media. It writes the site's custom crop record to DynamoDB from the site's admin screens.
+ * When a site is deleted, it hooks into the 'wp_delete_site' action to delete the corresponding
  * media library originals and custom crop factors from AWS resources.
  *
  * @link https://developer.wordpress.org/reference/hooks/upload_dir/
@@ -161,6 +162,9 @@ add_filter( 'big_image_size_threshold', '__return_false' );
 // basedir. That basedir can resolve to another site's media when the delete runs from Network Admin.
 // An empty path disables it, leaving the wp_delete_site hook below as the only media deletion.
 add_filter( 'wpmu_delete_blog_upload_dir', '__return_empty_string' );
+
+// Write the site's sizes record from its own admin screens, where its theme is loaded.
+add_action( 'admin_init', __NAMESPACE__ . '\maybe_refresh_dynamodb_sizes' );
 
 // Add a hook to delete AWS resources when a site is deleted.
 add_action(

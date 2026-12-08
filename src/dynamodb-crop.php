@@ -12,26 +12,64 @@ use Aws\DynamoDb\Exception\DynamoDbException;
 use Aws\Exception\AwsException;
 
 /**
+ * Option with the hash of the sizes record last written for the site.
+ */
+const SIZES_HASH_OPTION = 'bu_media_s3_sizes_hash';
+
+/**
  * Get the DynamoDB client.
  *
  * Relies on credentials being defined elsewhere.
  *
  * @since 0.0.1
  *
+ * @param array $args Options merged over the defaults.
  * @return DynamoDbClient The DynamoDB client.
  */
-function new_dynamodb_client() {
+function new_dynamodb_client( $args = array() ) {
 	$client = new DynamoDbClient(
-		array(
-			'region'      => 'us-east-1',
-			'version'     => 'latest',
-			'credentials' => array(
-				'key'    => S3_UPLOADS_KEY, // Defined outside of the repo.
-				'secret' => S3_UPLOADS_SECRET,
+		array_replace_recursive(
+			array(
+				'region'      => 'us-east-1',
+				'version'     => 'latest',
+				'credentials' => array(
+					'key'    => S3_UPLOADS_KEY, // Defined outside of the repo.
+					'secret' => S3_UPLOADS_SECRET,
+				),
 			),
+			$args
 		)
 	);
 	return $client;
+}
+
+/**
+ * Get the key of the current site's sizes record, such as SIZES#www.bu.edu/online.
+ *
+ * The Object Lambda builds the same key from an image URL.
+ *
+ * @return string
+ */
+function get_sizes_record_key() {
+	return 'SIZES#' . str_replace( array( 'http://', 'https://' ), '', get_site_url() );
+}
+
+/**
+ * Get the registered image sizes of the current request as JSON.
+ *
+ * @return string
+ */
+function get_sizes_record_json() {
+	return wp_json_encode( wp_get_registered_image_subsizes() );
+}
+
+/**
+ * Hash the table, key and sizes of the current site's record.
+ *
+ * @return string
+ */
+function get_sizes_record_hash() {
+	return md5( wp_json_encode( array( ACCESS_RULES_TABLE, get_sizes_record_key(), get_sizes_record_json() ) ) );
 }
 
 /**
@@ -40,25 +78,25 @@ function new_dynamodb_client() {
  * Takes the output of wp_get_registered_image_subsizes(), encodes it to JSON, and writes it to the DynamoDB table.
  * The DynamoDB table name is set as a global and is also used by bu-access-control.
  *
+ * The sizes come from the theme loaded in this request. After switch_to_blog() that is still the original
+ * site's theme, so the other site's record gets the wrong sizes.
+ *
  * @since 0.0.1
  *
- * @return array The result of the DynamoDB putItem operation.
+ * @param array $client_args Options passed to new_dynamodb_client().
+ * @return \Aws\Result|\Exception The putItem result, or the exception it threw.
  */
-function update_dynamodb_sizes() {
+function update_dynamodb_sizes( $client_args = array() ) {
 
-	$client = new_dynamodb_client();
-	// Get the site and the group name slug for the primary key.
-	// First get the siteurl without the protocol.
-	$site_key = str_replace( array( 'http://', 'https://' ), '', get_site_url() );
+	$client = new_dynamodb_client( $client_args );
 
-	// Write the group to the DynamoDB table.
 	try {
 		$result = $client->putItem(
 			array(
 				'TableName' => ACCESS_RULES_TABLE, // Defined in the config file.
 				'Item'      => array(
-					'PK'    => array( 'S' => "SIZES#{$site_key}" ),
-					'sizes' => array( 'S' => wp_json_encode( wp_get_registered_image_subsizes() ) ),
+					'PK'    => array( 'S' => get_sizes_record_key() ),
+					'sizes' => array( 'S' => get_sizes_record_json() ),
 				),
 			)
 		);
@@ -72,10 +110,76 @@ function update_dynamodb_sizes() {
 		error_log( $e->getMessage() );
 		return $e;
 	}
+}
 
-	// Final return in case of error.
-	return false;
+/**
+ * Write the current site's sizes record, then save its hash.
+ *
+ * The hash is saved only when the write succeeds, so a failed write is tried again next time.
+ *
+ * @param array $client_args Options passed to new_dynamodb_client().
+ * @return bool Whether the record was written.
+ */
+function refresh_dynamodb_sizes( $client_args = array() ) {
+	if ( ! defined( 'ACCESS_RULES_TABLE' ) || ! defined( 'S3_UPLOADS_KEY' ) || ! defined( 'S3_UPLOADS_SECRET' ) ) {
+		return false;
+	}
 
+	$hash = get_sizes_record_hash();
+
+	try {
+		$result = update_dynamodb_sizes( $client_args );
+	} catch ( \Throwable $e ) {
+		$result = $e;
+	}
+
+	if ( $result instanceof \Throwable ) {
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		error_log( 'bu-media-s3: could not write ' . get_sizes_record_key() . ': ' . $result->getMessage() );
+		return false;
+	}
+
+	update_option( SIZES_HASH_OPTION, $hash, true );
+	return true;
+}
+
+/**
+ * On admin_init, write the site's sizes record if its hash has changed.
+ *
+ * A new site, a theme switch, a size change and a URL change all change the hash. Runs only on the site's
+ * own admin screens, where its theme is loaded (is_blog_admin() is false in admin-ajax.php, admin-post.php,
+ * Network Admin and User Admin), and only for users who can edit posts. Short timeouts and no retries keep
+ * an unreachable DynamoDB from holding up the screen for more than about 3 seconds.
+ *
+ * @return void
+ */
+function maybe_refresh_dynamodb_sizes() {
+	if ( ! defined( 'ACCESS_RULES_TABLE' ) || ! is_blog_admin() || wp_doing_ajax() || ! current_user_can( 'edit_posts' ) ) {
+		return;
+	}
+
+	/**
+	 * Filters whether admin screens write the site's sizes record.
+	 *
+	 * @param bool $enabled Default true.
+	 */
+	if ( ! apply_filters( 'bu_media_s3_refresh_sizes_record', true ) ) {
+		return;
+	}
+
+	if ( get_option( SIZES_HASH_OPTION ) === get_sizes_record_hash() ) {
+		return;
+	}
+
+	refresh_dynamodb_sizes(
+		array(
+			'retries' => 0,
+			'http'    => array(
+				'connect_timeout' => 2,
+				'timeout'         => 3,
+			),
+		)
+	);
 }
 
 /**
